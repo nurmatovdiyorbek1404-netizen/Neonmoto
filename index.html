@@ -1,0 +1,1696 @@
+<!doctype html>
+<html lang="uz"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#070b1f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Neon Moto">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>html,body{margin:0;background:#070b1f;overscroll-behavior:none}[hidden]{display:none!important}</style>
+<title>Neon Moto</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500&display=swap">
+<style>
+/* Layout: full-screen canvas playfield, HUD along the top, two thumb buttons (brake left, gas right) along the bottom, menu card for vehicle and map choice. Single dark UI by choice; the playfield takes its colors from the chosen map. */
+:root {
+  color-scheme: dark;
+  --bg: #070b1f;
+  --panel: #0e1636;
+  --panel2: #0a1138;
+  --line: #38d6ff;
+  --fg: #e8eeff;
+  --muted: #8a97c4;
+  --accent: #ff3d5a;
+  --coin: #ffc933;
+  --display: 'Chakra Petch', 'Arial Narrow', system-ui, sans-serif;
+  --body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+[hidden] { display: none !important; }
+html { box-sizing: border-box; height: 100%; }
+body {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--body);
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#app { position: relative; height: 100%; overflow: hidden; background: var(--bg); }
+canvas.field { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+.hud {
+  position: absolute; top: 0; left: 0; right: 0;
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+  padding: 12px max(16px, env(safe-area-inset-left, 0px)) 0 max(16px, env(safe-area-inset-right, 0px));
+  pointer-events: none;
+  text-shadow: 0 0 8px rgba(5, 8, 25, .85), 0 1px 2px rgba(5, 8, 25, .9);
+}
+.stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stat.right { align-items: flex-end; }
+.stat.mid { align-items: center; padding-top: 6px; }
+.label { font: 600 11px/1 var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.hud .label { color: #c3cdf2; }
+.value { font: 700 30px/1.05 var(--display); font-variant-numeric: tabular-nums; color: var(--fg); }
+.value small { font-size: 15px; font-weight: 600; color: var(--muted); margin-left: 3px; }
+.value.coin { color: var(--coin); }
+.best { font: 600 14px/1 var(--display); font-variant-numeric: tabular-nums; color: var(--line); }
+.hud .best { color: #bff0ff; }
+.menubtn {
+  pointer-events: auto; margin-top: 6px; height: 36px; padding: 0 14px; border-radius: 18px;
+  border: 1px solid rgba(56, 214, 255, .55); background: rgba(14, 22, 54, .7); color: var(--fg);
+  font: 600 12px/1 var(--display); letter-spacing: .1em; text-transform: uppercase; cursor: pointer;
+  text-shadow: none; -webkit-tap-highlight-color: transparent;
+}
+
+.controls {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; justify-content: space-between; gap: 16px;
+  padding: 0 max(16px, env(safe-area-inset-left, 0px)) 16px max(16px, env(safe-area-inset-right, 0px));
+}
+.btn {
+  flex: 0 0 112px; min-width: 0; height: 56px;
+  border-radius: 16px; border: 2px solid var(--line);
+  background: rgba(14, 22, 54, .72); color: var(--fg);
+  font: 700 15px/1 var(--display); letter-spacing: .1em; text-transform: uppercase;
+  touch-action: none; -webkit-tap-highlight-color: transparent; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+}
+.btn small { font: 500 11px/1 var(--body); letter-spacing: 0; text-transform: none; color: var(--muted); }
+.btn.gas { border-color: var(--accent); }
+.btn.on.brake { background: var(--line); color: #06102a; }
+.btn.on.gas { background: var(--accent); color: #1a0509; }
+.btn.on small { color: inherit; }
+.btn:focus-visible, .go:focus-visible, .opt:focus-visible, .item:focus-visible, .menubtn:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
+
+.panel {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  padding: 16px max(16px, env(safe-area-inset-left, 0px)) 16px max(16px, env(safe-area-inset-right, 0px));
+  background: rgba(7, 11, 31, .55);
+}
+.panel[hidden] { display: none; }
+.card {
+  width: min(100%, 440px); max-height: 100%; box-sizing: border-box; padding: 20px;
+  background: var(--panel); border: 1px solid rgba(56, 214, 255, .35); border-radius: 16px;
+  display: flex; flex-direction: column; gap: 14px; overflow: hidden;
+}
+.card h1 { margin: 0; font: 700 30px/1.1 var(--display); text-wrap: balance; }
+.card p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.scroll { overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 12px; -webkit-overflow-scrolling: touch; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.opt {
+  display: flex; flex-direction: column; gap: 6px; padding: 8px; min-width: 0;
+  border-radius: 12px; border: 2px solid rgba(138, 151, 196, .3); background: var(--panel2);
+  color: var(--fg); text-align: left; cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent;
+}
+.opt.sel { border-color: var(--line); background: #0f1a4d; }
+.opt canvas { width: 100%; height: auto; aspect-ratio: 12 / 7; display: block; border-radius: 8px; }
+.oname { font: 700 15px/1.1 var(--display); overflow-wrap: anywhere; }
+.odesc { font-size: 12px; line-height: 1.35; color: var(--muted); }
+.results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.results div { display: flex; flex-direction: column; gap: 4px; }
+.results .value { font-size: 26px; }
+.row { display: flex; gap: 10px; }
+.go {
+  flex: 1; min-width: 0; height: 52px; border: 0; border-radius: 14px; cursor: pointer;
+  background: var(--accent); color: #1a0509;
+  font: 700 18px/1 var(--display); letter-spacing: .08em; text-transform: uppercase;
+}
+.go.alt { background: transparent; color: var(--fg); border: 2px solid rgba(138, 151, 196, .5); }
+.kbd { font-size: 12px; color: var(--muted); }
+.opt.locked canvas { filter: brightness(.4) saturate(.6); }
+.lock { font: 700 12px/1 var(--display); letter-spacing: .06em; color: var(--coin); }
+.wallet { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.wallet .value { font-size: 24px; }
+.go.small { flex: 0 0 auto; padding: 0 16px; font-size: 14px; letter-spacing: .04em; }
+#msg { color: var(--coin); }
+.go:disabled { opacity: .5; cursor: default; }
+
+/* ---- tabbed menu ---- */
+:root { --play: #7ddc1f; }
+.panel.full { padding: 0; align-items: stretch; justify-content: stretch; background: #050a1e; }
+.mroot { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column;
+  background: radial-gradient(120% 55% at 50% 0%, #10306a 0%, #07102d 55%, #050a1e 100%); }
+.cut { --c: 10px; --edge: rgba(56, 214, 255, .55); --fill: #0b1538; position: relative; isolation: isolate; background: var(--edge);
+  clip-path: polygon(var(--c) 0, 100% 0, 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, 0 100%, 0 var(--c)); }
+.cut::before { content: ""; position: absolute; inset: 2px; background: var(--fill); z-index: -1; clip-path: inherit; }
+.cut > * { position: relative; z-index: 1; }
+.cut > .badge { position: absolute; }
+.hex { --h: 22px; position: relative;
+  clip-path: polygon(var(--h) 0, calc(100% - var(--h)) 0, 100% 50%, calc(100% - var(--h)) 100%, var(--h) 100%, 0 50%); }
+
+.mtop { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px;
+  padding: 10px max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
+.mchip { height: 40px; display: flex; align-items: center; gap: 6px; padding: 0 10px; min-width: 0;
+  font: 700 18px/1 var(--display); font-variant-numeric: tabular-nums; }
+.mchip svg { width: 22px; height: 22px; flex: none; }
+.mchip b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mcenter { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 8px; }
+.mtitle { font: 600 10px/1 var(--display); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.mlvl { font: 700 30px/1 var(--display); color: var(--fg); }
+.mplus { flex: none; width: 26px; height: 26px; margin-left: 4px; border-radius: 6px; border: 2px solid var(--line);
+  background: #0d2a66; color: #fff; font: 700 17px/1 var(--display); cursor: pointer; padding: 0; }
+
+.mscreen { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 12px max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px));
+  display: flex; flex-direction: column; gap: 12px; }
+.mscreen p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.mscreen .go { flex: none; }
+.mscreen > * { flex: none; }
+.toast { color: var(--coin) !important; background: rgba(255, 201, 51, .1); border: 1px solid rgba(255, 201, 51, .4);
+  padding: 8px 12px; border-radius: 6px; font-size: 13px !important; }
+
+.mtabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: #040818; border-top: 1px solid rgba(56, 214, 255, .35); }
+.mtab { position: relative; height: 62px; border: 0; border-right: 1px solid rgba(56, 214, 255, .16); background: transparent;
+  color: #b9c6f2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer;
+  font: 600 10px/1 var(--display); letter-spacing: .06em; text-transform: uppercase; -webkit-tap-highlight-color: transparent; padding: 0; }
+.mtab:last-child { border-right: 0; }
+.mtab svg { width: 28px; height: 28px; }
+.mtab .tl { display: none; }
+.mtab.on { background: linear-gradient(#0a2a5a, #0d4690); color: #fff; box-shadow: inset 0 -4px 0 #fff; }
+.mtab.on .tl { display: block; }
+.badge { position: absolute; top: 5px; right: 10px; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box;
+  border-radius: 9px; background: #ff3b30; color: #fff; font: 700 11px/18px var(--display); text-align: center; }
+.mtab:focus-visible, .hbtn:focus-visible, .sbtn:focus-visible, .vcard:focus-visible, .urow:focus-visible, .gcat:focus-visible, .play:focus-visible, .mplus:focus-visible {
+  outline: 3px solid var(--fg); outline-offset: -3px; }
+
+.hrow { display: grid; grid-template-columns: 62px minmax(0, 1fr) 62px; gap: 10px; align-items: start; }
+.hcol { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.hbtn { --c: 12px; width: 60px; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  color: var(--fg); cursor: pointer; border: 0; padding: 0; font: 600 9px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; }
+.hbtn svg { width: 26px; height: 26px; }
+.rank { --c: 14px; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 12px 12px; min-width: 0; }
+.rname { font: 700 24px/1 var(--display); letter-spacing: .05em; }
+.rbar { width: 100%; height: 10px; background: #061030; border-radius: 5px; overflow: hidden; }
+.rbar i { display: block; height: 100%; background: linear-gradient(90deg, #1fd1ff, #7af4ff); }
+.rtro { display: flex; align-items: center; gap: 6px; font: 700 14px/1 var(--display); color: var(--coin); }
+.rtro svg { width: 18px; height: 18px; }
+.scene canvas { width: 100%; height: auto; aspect-ratio: 480 / 260; display: block; border-radius: 6px; }
+.chal { --c: 12px; padding: 12px 14px; text-align: center; display: flex; flex-direction: column; gap: 8px; }
+.chal .t { color: #c3cdf2; font-size: 13px; }
+.pbar { position: relative; height: 22px; background: #061030; border: 1px solid rgba(56, 214, 255, .5); border-radius: 11px; overflow: hidden; }
+.pbar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #1b8fd6, #38d6ff); }
+.pbar em { position: relative; z-index: 1; display: block; text-align: center; font: 700 12px/20px var(--display); font-style: normal; }
+.play { width: 100%; max-width: 380px; height: 66px; align-self: center; border: 0; padding: 0; cursor: pointer; background: #d4ff7a;
+  color: #fff; font: 700 28px/1 var(--display); letter-spacing: .04em; text-shadow: 0 2px 0 rgba(0, 0, 0, .35); }
+.play::before { content: ""; position: absolute; inset: 3px; clip-path: inherit; background: linear-gradient(#8fe024, #3f9a12); }
+.play > * { position: relative; z-index: 1; }
+.play { display: flex; align-items: center; justify-content: center; gap: 14px; }
+.play svg { width: 28px; height: 28px; }
+
+.sect { text-align: center; font: 700 20px/1 var(--display); padding: 12px 8px;
+  background: linear-gradient(90deg, transparent, rgba(30, 120, 200, .45), transparent); }
+.sect small { display: block; margin-top: 6px; font: 500 12px/1.2 var(--body); color: var(--muted); letter-spacing: 0; }
+.mhead { display: flex; align-items: center; gap: 12px; }
+.mhead h2 { margin: 0; font: 700 24px/1.1 var(--display); }
+.sbtn { --c: 8px; --edge: #ffd35a; --fill: #ffc933; flex: none; height: 40px; padding: 0 14px; border: 0; cursor: pointer; color: #1a1200;
+  font: 700 15px/1 var(--display); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.sbtn svg { width: 18px; height: 18px; }
+.sbtn.blue { --edge: rgba(56, 214, 255, .8); --fill: #0d2a66; color: var(--fg); }
+.sbtn.off { --edge: #3a4a7a; --fill: #1b2550; color: #8a97c4; cursor: default; }
+.sbtn.wide { width: 100%; }
+.mrow { --c: 10px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; padding: 12px; align-items: center;
+  color: var(--fg); border: 0; text-align: left; font: inherit; }
+button.mrow { cursor: pointer; width: 100%; }
+.mtxt { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.mtxt b { font: 600 15px/1.2 var(--display); }
+.mrew { display: flex; flex-direction: column; align-items: center; gap: 2px; font: 700 18px/1 var(--display); color: var(--coin); min-width: 44px; }
+.mrew svg { width: 22px; height: 22px; }
+.mrew small { font: 600 12px/1 var(--display); color: var(--fg); }
+.mdone { font: 700 13px/1 var(--display); color: var(--play); text-transform: uppercase; letter-spacing: .06em; }
+.sgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.scell { --c: 10px; padding: 12px; display: flex; flex-direction: column; gap: 6px; }
+.scell .value { font-size: 26px; }
+
+.gtop { --c: 14px; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.gcats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.gcat { height: 46px; border: 0; border-bottom: 3px solid transparent; background: #0a1d45; color: #c9d3ff; cursor: pointer;
+  font: 600 13px/1 var(--display); letter-spacing: .04em; padding: 0; }
+.gcat.on { background: linear-gradient(#0e4fa0, #0a2f66); color: #fff; border-bottom-color: #fff; }
+.cgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.vcard { --c: 12px; display: flex; flex-direction: column; gap: 6px; padding: 8px; cursor: pointer; color: var(--fg); border: 0; text-align: left; font: inherit; min-width: 0; }
+.vcard canvas, .offer canvas { width: 100%; height: auto; aspect-ratio: 12 / 7; border-radius: 6px; display: block; }
+.vcard.locked canvas { filter: brightness(.4) saturate(.6); }
+.vname { font: 700 15px/1.1 var(--display); }
+.vsub { font: 600 12px/1.2 var(--display); letter-spacing: .04em; color: var(--line); }
+.vsub.coin { color: var(--coin); }
+.urow { --c: 10px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px;
+  color: var(--fg); border: 0; text-align: left; font: inherit; cursor: pointer; width: 100%; }
+.offer { --c: 12px; display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px; }
+
+.mmodal { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(2, 5, 16, .82); }
+.dlg { --c: 14px; --fill: #060d26; width: min(100%, 420px); max-height: 100%; display: flex; flex-direction: column; }
+.dlg h2 { margin: 0; text-align: center; font: 700 28px/1.1 var(--display); padding: 14px; background: linear-gradient(#0c2a60, #0a1d45); }
+.dgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px; overflow-y: auto; }
+.dday { --c: 8px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; text-align: center; }
+.dday svg { width: 34px; height: 34px; }
+.dday .dn { font: 600 12px/1 var(--display); color: var(--muted); }
+.dday .dv { font: 700 17px/1 var(--display); color: var(--coin); }
+.dday.done { --fill: #0c3a5a; color: #fff; }
+.dday.today { --edge: var(--play); --fill: #0f3a22; }
+.dday.wide { grid-column: 1 / -1; }
+.dfoot { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 4px 12px 14px; flex-wrap: wrap; }
+.dnote { font-size: 13px; color: var(--muted); text-align: center; }
+.now { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.nowcell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.nowcell canvas { width: 100%; height: auto; aspect-ratio: 12 / 7; border-radius: 10px; display: block; }
+.stack { display: flex; flex-direction: column; gap: 10px; }
+.stack .go, .scroll > .go { flex: none; }
+.head { display: flex; align-items: center; gap: 12px; }
+.head .go { height: 44px; }
+.head h1 { font-size: 24px; }
+.list { gap: 10px; }
+.item {
+  display: grid; grid-template-columns: 104px minmax(0, 1fr) auto; align-items: center; gap: 12px;
+  padding: 8px; min-width: 0; border-radius: 12px; border: 2px solid rgba(138, 151, 196, .3);
+  background: var(--panel2); color: var(--fg); text-align: left; cursor: pointer; font: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+.item.sel { border-color: var(--line); background: #0f1a4d; }
+.item canvas { width: 100%; height: auto; aspect-ratio: 12 / 7; border-radius: 8px; display: block; }
+.item.locked canvas { filter: brightness(.4) saturate(.6); }
+.itext { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.item.up { grid-template-columns: minmax(0, 1fr) auto; }
+.uinfo { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.pips { display: flex; gap: 4px; }
+.pip { width: 18px; height: 6px; border-radius: 3px; background: rgba(138, 151, 196, .3); }
+.pip.on { background: var(--line); }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.tab {
+  height: 38px; padding: 0 14px; border-radius: 19px; border: 2px solid rgba(138, 151, 196, .35);
+  background: var(--panel2); color: var(--fg); font: 600 13px/1 var(--display); letter-spacing: .04em; cursor: pointer;
+}
+.tab.sel { border-color: var(--line); background: #0f1a4d; }
+.tab:focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
+.stat2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.stat2 div { display: flex; flex-direction: column; gap: 4px; }
+.stat2 .value { font-size: 26px; }
+.upvis { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; align-items: center; }
+.upvis canvas { width: 100%; height: auto; aspect-ratio: 12 / 7; border-radius: 10px; display: block; }
+.tick { font: 700 11px/1 var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--line); }
+</style>
+
+<div id="app">
+  <canvas class="field" id="c"></canvas>
+
+  <div class="hud">
+    <div class="stat">
+      <span class="label">Masofa</span>
+      <span class="value"><span id="dist">0</span><small>m</small></span>
+    </div>
+    <div class="stat mid">
+      <span class="label">Rekord</span>
+      <span class="best"><span id="best">0</span> m</span>
+      <button class="menubtn" id="menuBtn" type="button">Menyu</button>
+    </div>
+    <div class="stat right">
+      <span class="label">Tanga</span>
+      <span class="value coin" id="coins">0</span>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn brake" id="brake" type="button">Tormoz<small>←</small></button>
+    <button class="btn gas" id="gas" type="button">Gaz<small>→</small></button>
+  </div>
+
+  <div class="panel" id="panel">
+    <div class="mroot" id="mroot" hidden>
+      <header class="mtop" id="mtop"></header>
+      <main class="mscreen" id="mscreen"></main>
+      <nav class="mtabs" id="mtabs"></nav>
+      <div class="mmodal" id="mmodal" hidden></div>
+    </div>
+    <div class="card" id="card" hidden></div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /*PHYS-START*/
+  var PI = Math.PI;
+  var BUMP_START = 0.3, BUMP_K = 3000, ROLL = 0.15;
+  var HIGH = 'high';
+
+  var VEH = {
+    moto:  { name: 'Mototsikl', desc: 'Tez va yengil, havoda yaxshi boshqariladi', color: '#ff3d5a',
+             RW: 0.36, LB: 0.82, I: 0.9, K: 170, C: 13, MU: 2.0, DRIVE: 10, VMAX: 15, BRAKE: 9, AIRT: 8,
+             awd: false, zoom: 1, head: { x: 0.05, y: -0.97, r: 0.2 }, w: 2.4, h: 1.2 },
+    bike:  { name: 'Velosiped', desc: 'Sekin, lekin juda yengil', color: '#ff9f1c',
+             RW: 0.33, LB: 0.7, I: 0.7, K: 150, C: 12, MU: 1.8, DRIVE: 5.5, VMAX: 9, BRAKE: 7, AIRT: 6,
+             awd: false, zoom: 1.05, head: { x: 0.25, y: -1.22, r: 0.17 }, w: 2.2, h: 1.4 },
+    jeep:  { name: 'Jip', desc: 'Barqaror, ikkala g‘ildirak yetaklaydi', color: '#2fe08f',
+             RW: 0.42, LB: 1.05, I: 2.2, K: 210, C: 20, MU: 2.2, DRIVE: 9.5, VMAX: 14, BRAKE: 10, AIRT: 15,
+             awd: true, zoom: 0.92, head: { x: 0.0, y: -0.8, r: 0.17 }, w: 3.3, h: 1.1 },
+    truck: { name: 'Monster truck', desc: 'Katta g‘ildiraklar, tepaliklardan oson oshadi', color: '#b06cff',
+             RW: 0.65, LB: 1.25, I: 3.2, K: 110, C: 12, MU: 2.4, DRIVE: 11, VMAX: 13, BRAKE: 10, AIRT: 22,
+             awd: true, zoom: 0.8, head: { x: 0.05, y: -1.28, r: 0.2 }, w: 4.2, h: 1.6 }
+  };
+
+  var MAPS = {
+    neon:   { name: 'Neon shahar', desc: 'Rampalar, bo‘shliqlar va tepaliklar',
+              seg: 3.0, amp: 1.0, grow: 1.6, drop: 0.06, revert: 0.10, clamp: 10, G: 9.8, grip: 1.0,
+              mix: { hills: 3, ramp: 3, bumps: 1, bowl: 1, flat: 1, wave: 1, kicker: 1 }, gapMax: 2, jump: 1.0, pads: true,
+              sky: ['#0b1448', '#070b1f'], mtn: ['rgba(24,40,120,.45)', 'rgba(18,32,100,.6)'], star: 0.7,
+              gTop: '#13266f', gBot: '#0a1138', line: '#38d6ff', glow: 'rgba(56,214,255,.95)', orb: null },
+    desert: { name: 'Cho‘l', desc: 'Uzun dyunalar va kichik sakrashlar',
+              seg: 3.6, amp: 0.8, grow: 1.2, drop: 0.03, revert: 0.08, clamp: 10, G: 9.8, grip: 1.1,
+              mix: { wave: 4, hills: 2, bumps: 1, kicker: 2, ramp: 1, flat: 1, climb: 1 }, gapMax: 1, jump: 0.9, pads: true,
+              sky: ['#2b1248', '#f0904a'], mtn: ['rgba(150,60,100,.5)', 'rgba(110,40,80,.65)'], star: 0.25,
+              gTop: '#c9792f', gBot: '#6a3213', line: '#ffe2a8', glow: 'rgba(255,226,168,.95)',
+              orb: { x: 0.74, y: 0.3, r: 0.13, c: 'rgba(255,220,150,.92)' } },
+    snow:   { name: 'Qorli tog‘lar', desc: 'Tik ko‘tarilish va tushishlar, yo‘l sirpanchiq',
+              seg: 3.0, amp: 1.3, grow: 2.0, drop: 0.07, revert: 0.10, clamp: 12, G: 9.8, grip: 0.6,
+              mix: { climb: 3, hills: 2, bowl: 2, bumps: 1, kicker: 2, wave: 1 }, gapMax: 1, jump: 1.0, pads: true,
+              sky: ['#0b1d40', '#7fa7d6'], mtn: ['rgba(220,235,250,.35)', 'rgba(200,220,245,.5)'], star: 0.35,
+              gTop: '#d8e7f6', gBot: '#7f9cbc', line: '#ffffff', glow: 'rgba(255,255,255,.95)',
+              orb: { x: 0.8, y: 0.25, r: 0.06, c: 'rgba(255,255,255,.85)' } },
+    moon:   { name: 'Oy yuzasi', desc: 'Katta sakrashlar, kraterlar, kam og‘irlik',
+              seg: 3.6, amp: 1.0, grow: 1.8, drop: 0.10, revert: 0.10, clamp: 10, G: 3.6, grip: 2.0,
+              mix: { ramp: 3, bowl: 3, kicker: 1, hills: 2, wave: 1, flat: 1 }, gapMax: 2, jump: 1.4, pads: true,
+              sky: ['#04020c', '#1a1236'], mtn: ['rgba(70,60,110,.5)', 'rgba(55,48,95,.7)'], star: 1.0,
+              gTop: '#4d4768', gBot: '#1c1a30', line: '#cdbcff', glow: 'rgba(205,188,255,.95)',
+              orb: { x: 0.78, y: 0.24, r: 0.1, c: '#4a8fd6' } },
+    lava:   { name: 'Vulkan', desc: 'Eng qiyin: keng bo‘shliqlar va baland rampalar',
+              seg: 3.0, amp: 1.2, grow: 2.0, drop: 0.08, revert: 0.10, clamp: 10, G: 9.8, grip: 1.0,
+              mix: { ramp: 4, bumps: 2, hills: 2, climb: 1, bowl: 1, kicker: 1 }, gapMax: 3, jump: 1.0, pads: true,
+              sky: ['#2a0808', '#5a1608'], mtn: ['rgba(120,30,20,.5)', 'rgba(90,20,15,.7)'], star: 0.3,
+              gTop: '#3a1410', gBot: '#150605', line: '#ff7a2a', glow: 'rgba(255,122,42,.95)',
+              orb: { x: 0.24, y: 0.34, r: 0.09, c: 'rgba(255,100,40,.85)' } }
+  };
+
+  var V = VEH.moto, MAP = MAPS.neon, SEG = MAP.seg;
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  var rng, pts, coins, pits = [], pads = [], lastGap = -99, GAPFROM = 14, FORCE = 0, GSCALE = 1, bike, rider;
+
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+  function groundRaw(x) {
+    if (x <= 0) return pts[0];
+    var f = x / SEG, i = Math.floor(f), t = f - i;
+    var a = pts[i], b = pts[i + 1];
+    return a + (b - a) * (1 - Math.cos(PI * t)) / 2;
+  }
+  function pushY(y) { pts.push(clamp(y, -MAP.clamp, MAP.clamp)); }
+  function relax(y) { return y - y * MAP.revert; }
+  function addCoins(i0) {
+    var j, k, n, cx, arc;
+    for (j = Math.max(7, i0 - 1); j < pts.length - 1; j++) {
+      if (pts[j] > 28 || pts[j + 1] > 28) continue;
+      if (rng() < 0.3) {
+        n = 3 + Math.floor(rng() * 2);
+        for (k = 0; k < n; k++) {
+          cx = j * SEG + 0.4 + k * 0.7;
+          arc = Math.sin(k / (n - 1) * PI) * 0.5;
+          coins.push({ x: cx, y: groundRaw(cx) - 1.05 - arc, got: false });
+        }
+      }
+    }
+  }
+  function genChunk() {
+    var i0 = pts.length;
+    if (i0 < 6) { while (pts.length < 6) pts.push(0); return; }
+    var d = Math.min(1, i0 / 140), p0 = pts[i0 - 1], j, n, t, key, kind = 'hills', r, tot = 0;
+    for (key in MAP.mix) tot += MAP.mix[key];
+    r = rng() * tot;
+    for (key in MAP.mix) { r -= MAP.mix[key]; if (r <= 0) { kind = key; break; } }
+    if (FORCE) { kind = 'ramp'; FORCE = 0; }
+    if (kind === 'ramp' && GSCALE < 0.8 && MAP.G > 5 && MAP.seg > 3.1) kind = 'kicker';
+    if (kind === 'ramp' && (i0 < GAPFROM || lastGap > i0 - 8)) kind = 'hills';
+
+    if (kind === 'hills') {
+      n = 4 + Math.floor(rng() * 4);
+      for (j = 0; j < n; j++) {
+        var prev = pts[pts.length - 1];
+        t = prev + (rng() * 2 - 1) * (MAP.amp + MAP.grow * d) - prev * MAP.revert;
+        if (rng() < MAP.drop * d) t = prev + 2.6 + rng();
+        pushY(t);
+      }
+    } else if (kind === 'wave') {
+      var A = (0.8 + 1.4 * d) * (0.7 + rng() * 0.6);
+      for (j = 1; j <= 6; j++) pushY(p0 + (j === 6 ? 0 : A * Math.sin(j * 0.9)));
+    } else if (kind === 'bumps') {
+      var b = 0.5 + 0.5 * d;
+      for (j = 1; j <= 6; j++) pushY(p0 + ((j & 1) ? -b : 0));
+    } else if (kind === 'bowl') {
+      var depth = (1.2 + 1.6 * d) * (0.7 + rng() * 0.6), w = [0.35, 0.8, 1, 1, 0.8, 0.35, 0];
+      for (j = 0; j < w.length; j++) pushY(p0 + depth * w[j]);
+    } else if (kind === 'climb') {
+      n = 3 + Math.floor(rng() * 3);
+      var step = 0.9 + 0.7 * d;
+      for (j = 1; j <= n; j++) pushY(p0 - step * j);
+      pushY(p0 * 0.7 + rng() * 0.8);
+      pushY(relax(pts[pts.length - 1]));
+    } else if (kind === 'flat') {
+      for (j = 0; j < 3; j++) pushY(relax(pts[pts.length - 1]));
+      if (MAP.pads) pads.push({ x: (i0 + 0.6) * SEG, used: false });
+    } else if (kind === 'kicker') {
+      var kb = p0 * 0.85, kh = (1.1 + 0.9 * d) * MAP.jump * 0.8;
+      pushY(kb); pushY(kb - kh); pushY(kb + 0.5 + rng() * 0.6); pushY(pts[pts.length - 1] * 0.9);
+      if (MAP.pads) pads.push({ x: (i0 + 0.3) * SEG, used: false });
+    } else {
+      /* ramp: run-up, take-off lip, gap (pit), landing */
+      var np = Math.min(MAP.gapMax, Math.max(1, Math.round((1 + Math.floor(rng() * (MAP.gapMax - 0.01) * Math.pow(d, 1.3))) * GSCALE)));
+      var base = p0 * 0.85, rh = (0.9 + 0.8 * d) * MAP.jump, lipY = base - rh;
+      pushY(base); pushY(base);
+      var idxLip = pts.length;
+      if (MAP.pads) pads.push({ x: (idxLip - 1.6) * SEG, used: false });
+      pushY(lipY);
+      lipY = pts[pts.length - 1];
+      for (j = 0; j < np; j++) pts.push(40 + lipY);
+      pushY(base + rng() * 0.8 - 0.1);
+      pushY(pts[pts.length - 1] * 0.9);
+      var xa = idxLip * SEG, xb = (idxLip + np + 1) * SEG;
+      pits.push({ x0: xa, x1: xb, y: lipY });
+      lastGap = pts.length - 1;
+      for (j = 0; j < 5; j++) {
+        var tt = j / 4;
+        coins.push({ x: xa + SEG * 0.5 + tt * np * SEG, y: lipY - 1.3 - Math.sin(tt * PI) * (1 + 0.5 * np), got: false });
+      }
+    }
+    addCoins(i0);
+  }
+  function ensure(xmax) { while (pts.length * SEG < xmax + 60) genChunk(); }
+  function ground(x) { ensure(x); return groundRaw(x); }
+  function slope(x) {
+    if (x <= 0) return 0;
+    ensure(x);
+    var f = x / SEG, i = Math.floor(f), t = f - i;
+    return (pts[i + 1] - pts[i]) * PI / 2 * Math.sin(PI * t) / SEG;
+  }
+
+  function newRun(seed) {
+    SEG = MAP.seg;
+    rng = mulberry32(seed);
+    pts = []; coins = []; pits = []; pads = []; lastGap = -99; rider = null;
+    GSCALE = clamp((V.VMAX0 || V.VMAX) / 13, 0.7, 1.1);
+    ensure(60);
+    var x = 3;
+    bike = { x: x, y: ground(x) - V.RW - 0.02, vx: 0, vy: 0, a: 0, w: 0,
+             wheels: [{ om: 0, sp: 0 }, { om: 0, sp: 0 }] };
+  }
+
+  function step(dt, input) {
+    var b = bike, ca = Math.cos(b.a), sa = Math.sin(b.a);
+    var RW = V.RW, LB = V.LB, G = MAP.G, mu = V.MU * MAP.grip;
+    var fx = 0, fy = G, tq = 0, grounded = 0;
+    for (var k = 0; k < 2; k++) {
+      var rear = k === 0, lx = rear ? -LB : LB;
+      var ox = ca * lx, oy = sa * lx;
+      var px = b.x + ox, py = b.y + oy;
+      var gy = ground(px), s = slope(px);
+      var depth = py + RW - gy;
+      var wh = b.wheels[k];
+      if (depth > 0) {
+        grounded++;
+        var inv = 1 / Math.sqrt(1 + s * s);
+        var nx = s * inv, ny = -inv, tx = inv, ty = s * inv;
+        var cy = oy + RW, cx = ox;
+        var vpx = b.vx - b.w * cy, vpy = b.vy + b.w * cx;
+        var vn = vpx * nx + vpy * ny, vt = vpx * tx + vpy * ty;
+        var Fn = V.K * depth * inv - V.C * vn;
+        var bs = V.bump || BUMP_START;
+        if (depth > bs) Fn += BUMP_K * (depth - bs);
+        if (Fn < 0) Fn = 0;
+        var Ft = -vt * ROLL;
+        if (input.gas && (rear || V.awd)) Ft += (V.awd ? V.DRIVE * 0.5 : V.DRIVE) * Math.max(0, 1 - vt / V.VMAX);
+        if (input.brake) Ft -= clamp(vt * 60, -V.BRAKE, V.BRAKE);
+        var lim = mu * Fn;
+        Ft = clamp(Ft, -lim, lim);
+        var Fx = Fn * nx + Ft * tx, Fy = Fn * ny + Ft * ty;
+        fx += Fx; fy += Fy; tq += cx * Fy - cy * Fx;
+        wh.om = vt / RW;
+      } else if (rear || V.awd) {
+        if (input.gas) wh.om += (30 - wh.om) * Math.min(1, 3 * dt);
+        else if (input.brake) wh.om *= Math.max(0, 1 - 10 * dt);
+      } else if (input.brake) {
+        wh.om *= Math.max(0, 1 - 10 * dt);
+      }
+      wh.sp += wh.om * dt;
+    }
+    var ctl = (input.brake ? 1 : 0) - (input.gas ? 1 : 0);
+    var at = grounded === 0 ? V.AIRT : (grounded === 1 ? (V.AIRT0 || V.AIRT) * 0.4 : 0);
+    tq += ctl * at - b.w * 0.5;
+    b.vx += fx * dt; b.vy += fy * dt; b.w += tq / V.I * dt;
+    b.x += b.vx * dt; b.y += b.vy * dt; b.a += b.w * dt;
+    return grounded;
+  }
+
+  function headPos() {
+    var b = bike, ca = Math.cos(b.a), sa = Math.sin(b.a), h = V.head;
+    return { x: b.x + ca * h.x - sa * h.y, y: b.y + sa * h.x + ca * h.y };
+  }
+  function isCrashed() {
+    var h = headPos();
+    if (h.y + V.head.r > ground(h.x)) return true;
+    if (bike.y > ground(bike.x) + 0.1) return true;
+    for (var i = pits.length - 1; i >= 0; i--) {
+      var q = pits[i];
+      if (q.x1 < bike.x - 3) break;
+      if (bike.x > q.x0 + 0.6 && bike.x < q.x1 - 0.6 && bike.y > q.y + 3.2) return true;
+    }
+    return false;
+  }
+  function spawnRider() {
+    var h = headPos(), b = bike;
+    rider = { x: h.x, y: h.y, vx: b.vx * 0.9, vy: b.vy - 2, a: b.a, w: b.w * 0.5 + (rng() * 4 - 2) };
+  }
+  function stepRider(dt) {
+    var r = rider;
+    r.vy += MAP.G * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.a += r.w * dt;
+    var gy = ground(r.x);
+    if (r.y + 0.2 > gy) {
+      r.y = gy - 0.2;
+      if (r.vy > 0) r.vy *= -0.25;
+      r.vx *= Math.max(0, 1 - 3 * dt);
+      r.w *= Math.max(0, 1 - 2 * dt);
+    }
+  }
+  /*PHYS-END*/
+
+  /* ---------- DOM, input, rendering ---------- */
+  var cvs = document.getElementById('c');
+  var ctx = cvs.getContext('2d');
+  var elDist = document.getElementById('dist');
+  var elCoins = document.getElementById('coins');
+  var elBest = document.getElementById('best');
+  var panel = document.getElementById('panel');
+  var card = document.getElementById('card');
+
+  var W = 0, H = 0, S = 40, dpr = 1;
+  var skyGrad = null;
+  var camX = 0, camY = 0;
+  var state = 'menu', crashT = 0, panelShown = false, crashInfo = null;
+  var coinN = 0, flipN = 0, maxX = 3, best = 0, lastDist = -1, lastCoins = -1;
+  var MENU_SEED = 20261202;
+  var sel = { v: 'moto', m: 'neon' };
+
+  try {
+    var raw = JSON.parse(localStorage.getItem('neonmoto-sel') || 'null');
+    if (raw && VEH[raw.v]) sel.v = raw.v;
+    if (raw && MAPS[raw.m]) sel.m = raw.m;
+  } catch (e) {}
+  var COST = { moto: 0, bike: 0, jeep: 60, truck: 150 };
+  var wallet = 0, owned = { moto: 1, bike: 1 }, upg = {},
+      prog = { trophies: 0, dist: 0, coins: 0, flips: 0, runs: 0, ch: 0, cp: 0 },
+      daily = { last: '', streak: 0 },
+      dm = { date: '', coins: 0, flips: 0, dist: 0, done: {} };
+  try {
+    var sv = JSON.parse(localStorage.getItem('neonmoto-save') || 'null');
+    if (sv) {
+      wallet = sv.wallet | 0;
+      for (var ok in sv.owned) if (VEH[ok]) owned[ok] = 1;
+      if (sv.upg) for (var uk in sv.upg) if (VEH[uk]) upg[uk] = sv.upg[uk];
+      if (sv.prog) for (var pk in prog) if (typeof sv.prog[pk] === 'number') prog[pk] = sv.prog[pk];
+      if (sv.daily) { daily.last = String(sv.daily.last || ''); daily.streak = sv.daily.streak | 0; }
+      if (sv.dm) { dm.date = String(sv.dm.date || ''); dm.coins = sv.dm.coins | 0; dm.flips = sv.dm.flips | 0; dm.dist = sv.dm.dist | 0; dm.done = sv.dm.done || {}; }
+    }
+  } catch (e) {}
+  function saveWallet() { try { localStorage.setItem('neonmoto-save', JSON.stringify({ wallet: wallet, owned: owned, upg: upg, prog: prog, daily: daily, dm: dm })); } catch (e) {} }
+  if (!owned[sel.v]) sel.v = 'moto';
+  var MAXLV = 5;
+  var UPGS = [
+    { id: 'eng', name: 'Dvigatel', short: 'Quvvat va maksimal tezlik', pct: 12, mult: 1.5,
+      desc: 'Kuchliroq dvigatel gazni tezroq oshiradi va maksimal tezlikni ko‘taradi.' },
+    { id: 'sus', name: 'Amortizator', short: 'Yumshoq tushish, kam tebranish', pct: 20, mult: 1.0,
+      desc: 'Amortizator g‘ildirak urilishini yutadi: sakrashdan keyin transport kamroq tebranadi va qattiq tushish yumshoqroq bo‘ladi.' },
+    { id: 'tire', name: 'Shinalar', short: 'Yo‘lga ilashish', pct: 8, mult: 1.0,
+      desc: 'Yaxshiroq shina yo‘lga mahkamroq ilashadi. Qor va qumda ayniqsa foydali.' },
+    { id: 'brk', name: 'Tormoz', short: 'Tormoz kuchi', pct: 15, mult: 0.8,
+      desc: 'Kuchliroq tormoz transportni tezroq sekinlashtiradi, tik tushishlarda tezlikni ushlab turadi.' },
+    { id: 'air', name: 'Havo boshqaruvi', short: 'Havoda aylanishni boshqarish', pct: 15, mult: 0.8,
+      desc: 'Havoda transportning aylanishini tezroq boshqarasiz: salto qilish va to‘g‘ri tushish osonlashadi.' }
+  ];
+  function lv(vk, id) { return Math.max(0, Math.min(MAXLV, ((upg[vk] || {})[id]) | 0)); }
+  function upCost(vk, u) { return Math.round(15 * (lv(vk, u.id) + 1) * u.mult); }
+  function findUpg(id) { for (var i = 0; i < UPGS.length; i++) if (UPGS[i].id === id) return UPGS[i]; return null; }
+  function buildV(key) {
+    var b = VEH[key], v = {}, k;
+    for (k in b) v[k] = b[k];
+    var e = lv(key, 'eng'), sus = lv(key, 'sus'), t = lv(key, 'tire'), br = lv(key, 'brk'), a = lv(key, 'air');
+    v.DRIVE = b.DRIVE * (1 + 0.12 * e); v.VMAX = b.VMAX * (1 + 0.06 * e); v.VMAX0 = b.VMAX;
+    v.C = b.C * (1 + 0.2 * sus); v.bump = BUMP_START + 0.04 * sus;
+    v.MU = b.MU * (1 + 0.08 * t);
+    v.BRAKE = b.BRAKE * (1 + 0.15 * br);
+    v.AIRT = b.AIRT * (1 + 0.15 * a); v.AIRT0 = b.AIRT;
+    return v;
+  }
+  V = buildV(sel.v); MAP = MAPS[sel.m];
+
+  function saveSel() { try { localStorage.setItem('neonmoto-sel', JSON.stringify(sel)); } catch (e) {} }
+  function loadBest() {
+    var v = null;
+    try {
+      v = localStorage.getItem('neonmoto-best-' + sel.m);
+      if (v === null && sel.m === 'neon') v = localStorage.getItem('neonmoto-best');
+    } catch (e) {}
+    best = parseInt(v || '0', 10) || 0;
+    elBest.textContent = best;
+  }
+  loadBest();
+
+  var stars = [];
+  for (var si = 0; si < 70; si++) stars.push({ x: Math.random(), y: Math.random() * 0.6, r: 0.6 + Math.random() * 1.2 });
+
+  function buildSky() {
+    if (!W || !H) return;
+    skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+    skyGrad.addColorStop(0, MAP.sky[0]);
+    skyGrad.addColorStop(0.7, MAP.sky[1]);
+    skyGrad.addColorStop(1, MAP.sky[1]);
+  }
+  function applyZoom() { S = Math.min(H / 9, W / 12) * V.zoom; }
+  function resize() {
+    var r = cvs.getBoundingClientRect();
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = r.width; H = r.height;
+    if (!W || !H) return;
+    cvs.width = Math.round(W * dpr);
+    cvs.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    applyZoom();
+    buildSky();
+  }
+  if (window.ResizeObserver) new ResizeObserver(resize).observe(document.getElementById('app'));
+  window.addEventListener('resize', resize);
+
+  /* input */
+  var btnIn = { gas: false, brake: false }, keyIn = { gas: false, brake: false };
+  function bindBtn(el, key) {
+    var ids = {}, n = 0;
+    function set() { btnIn[key] = n > 0; el.classList.toggle('on', n > 0); }
+    el.addEventListener('pointerdown', function (e) {
+      e.preventDefault();
+      if (!ids[e.pointerId]) { ids[e.pointerId] = 1; n++; }
+      try { el.setPointerCapture(e.pointerId); } catch (err) {}
+      set();
+    });
+    function up(e) { if (ids[e.pointerId]) { delete ids[e.pointerId]; n--; } set(); }
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('lostpointercapture', up);
+    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+  var btnGas = document.getElementById('gas'), btnBrake = document.getElementById('brake');
+  bindBtn(btnGas, 'gas'); bindBtn(btnBrake, 'brake');
+
+  function keyHandler(down) {
+    return function (e) {
+      var c = e.code;
+      if (c === 'ArrowRight' || c === 'KeyD' || c === 'ArrowUp') { keyIn.gas = down; e.preventDefault(); }
+      else if (c === 'ArrowLeft' || c === 'KeyA' || c === 'ArrowDown') { keyIn.brake = down; e.preventDefault(); }
+      else if (down && (c === 'Space' || c === 'Enter') && e.target.tagName !== 'BUTTON') {
+        e.preventDefault();
+        if (state === 'menu' || (state === 'crashed' && panelShown)) startGame();
+      }
+      btnGas.classList.toggle('on', keyIn.gas || btnIn.gas);
+      btnBrake.classList.toggle('on', keyIn.brake || btnIn.brake);
+    };
+  }
+  window.addEventListener('keydown', keyHandler(true));
+  window.addEventListener('keyup', keyHandler(false));
+  window.addEventListener('blur', function () { keyIn.gas = keyIn.brake = false; });
+
+  /* ---------- vehicle drawing (local units, axle at y = 0) ---------- */
+  function wheel(c, lx, rw, sp, o) {
+    c.save();
+    c.translate(lx, 0);
+    c.beginPath(); c.arc(0, 0, rw - o.tw / 2, 0, PI * 2);
+    if (o.fill) { c.fillStyle = o.fill; c.fill(); }
+    c.lineWidth = o.tw; c.strokeStyle = o.tire; c.stroke();
+    if (o.rim) {
+      c.beginPath(); c.arc(0, 0, rw * o.rim, 0, PI * 2);
+      c.lineWidth = o.sw * 1.4; c.strokeStyle = o.spoke; c.stroke();
+    }
+    c.rotate(sp);
+    c.lineWidth = o.sw; c.strokeStyle = o.spoke;
+    var len = rw - o.tw;
+    for (var j = 0; j < o.n; j++) {
+      var an = j * PI / o.n;
+      c.beginPath();
+      c.moveTo(Math.cos(an) * len, Math.sin(an) * len);
+      c.lineTo(-Math.cos(an) * len, -Math.sin(an) * len);
+      c.stroke();
+    }
+    c.beginPath(); c.arc(0, 0, o.hubr, 0, PI * 2); c.fillStyle = o.hub; c.fill();
+    c.restore();
+  }
+
+  function head(c, v, helmet) {
+    var h = v.head;
+    c.beginPath(); c.arc(h.x, h.y, h.r, 0, PI * 2); c.fillStyle = '#e8eeff'; c.fill();
+    if (helmet) {
+      c.beginPath(); c.arc(h.x, h.y, h.r, PI, 0); c.closePath(); c.fillStyle = v.color; c.fill();
+      c.fillStyle = '#0b1238';
+      c.fillRect(h.x + h.r * 0.2, h.y - h.r * 0.15, h.r * 0.75, h.r * 0.45);
+    }
+  }
+
+  function drawMoto(c, v, s0, s1, driver) {
+    var col = v.color;
+    var o = { tw: 0.08, tire: '#e8eeff', fill: '#10183f', sw: 0.04, spoke: '#8a97c4', n: 3, hub: col, hubr: 0.06 };
+    wheel(c, -v.LB, v.RW, s0, o); wheel(c, v.LB, v.RW, s1, o);
+    c.shadowColor = col; c.shadowBlur = 10; c.strokeStyle = col; c.lineWidth = 0.09;
+    c.beginPath();
+    c.moveTo(-v.LB, 0); c.lineTo(-0.15, -0.05); c.lineTo(0.35, -0.1);
+    c.moveTo(0.38, -0.65); c.lineTo(v.LB, 0);
+    c.stroke();
+    c.shadowBlur = 0;
+    c.fillStyle = '#1a2557'; c.fillRect(-0.2, -0.22, 0.5, 0.3);
+    c.beginPath();
+    c.moveTo(-0.05, -0.42); c.quadraticCurveTo(0.2, -0.62, 0.42, -0.42);
+    c.lineTo(0.38, -0.25); c.lineTo(-0.05, -0.25); c.closePath();
+    c.fillStyle = col; c.fill();
+    c.strokeStyle = '#c9d3ff'; c.lineWidth = 0.1;
+    c.beginPath(); c.moveTo(-0.7, -0.38); c.lineTo(-0.1, -0.38); c.stroke();
+    c.lineWidth = 0.07; c.strokeStyle = '#e8eeff';
+    c.beginPath(); c.moveTo(0.38, -0.65); c.lineTo(0.3, -0.72); c.stroke();
+    if (driver) {
+      c.lineWidth = 0.13; c.strokeStyle = '#7f8fe0';
+      c.beginPath(); c.moveTo(-0.3, -0.45); c.lineTo(0.15, -0.3); c.lineTo(0.05, -0.08); c.stroke();
+      c.lineWidth = 0.2; c.strokeStyle = '#c9d3ff';
+      c.beginPath(); c.moveTo(-0.3, -0.45); c.lineTo(0.0, -0.88); c.stroke();
+      c.lineWidth = 0.09;
+      c.beginPath(); c.moveTo(0.0, -0.82); c.lineTo(0.3, -0.68); c.lineTo(0.34, -0.7); c.stroke();
+      head(c, v, true);
+    }
+  }
+
+  function drawBike(c, v, s0, s1, driver) {
+    var col = v.color, LB = v.LB;
+    var o = { tw: 0.05, tire: '#e8eeff', fill: null, sw: 0.015, spoke: '#8a97c4', n: 6, hub: col, hubr: 0.04 };
+    wheel(c, -LB, v.RW, s0, o); wheel(c, LB, v.RW, s1, o);
+    c.shadowColor = col; c.shadowBlur = 8; c.strokeStyle = col; c.lineWidth = 0.06;
+    c.beginPath();
+    c.moveTo(-LB, 0); c.lineTo(0, 0); c.lineTo(-0.12, -0.62); c.lineTo(-LB, 0);
+    c.moveTo(-0.12, -0.62); c.lineTo(0.5, -0.6); c.lineTo(0, 0);
+    c.moveTo(0.5, -0.6); c.lineTo(LB, 0);
+    c.moveTo(0.5, -0.6); c.lineTo(0.46, -0.8); c.lineTo(0.58, -0.82);
+    c.stroke();
+    c.shadowBlur = 0;
+    c.strokeStyle = '#e8eeff'; c.lineWidth = 0.07;
+    c.beginPath(); c.moveTo(-0.22, -0.68); c.lineTo(-0.02, -0.68); c.stroke();
+    if (driver) {
+      var a = s0 * 0.6, hx = -0.12, hy = -0.7;
+      c.lineWidth = 0.1; c.strokeStyle = '#7f8fe0';
+      for (var j = 0; j < 2; j++) {
+        var sg = j ? -1 : 1;
+        var fx = Math.cos(a) * 0.17 * sg, fy = Math.sin(a) * 0.17 * sg;
+        c.beginPath(); c.moveTo(hx, hy);
+        c.lineTo((hx + fx) / 2 + 0.12, (hy + fy) / 2 - 0.05);
+        c.lineTo(fx, fy); c.stroke();
+      }
+      c.lineWidth = 0.16; c.strokeStyle = '#c9d3ff';
+      c.beginPath(); c.moveTo(hx, hy); c.lineTo(0.2, -1.08); c.stroke();
+      c.lineWidth = 0.07;
+      c.beginPath(); c.moveTo(0.2, -1.08); c.lineTo(0.52, -0.82); c.stroke();
+      head(c, v, true);
+    }
+  }
+
+  function drawJeep(c, v, s0, s1, driver) {
+    var col = v.color, LB = v.LB;
+    c.fillStyle = col;
+    c.beginPath();
+    c.moveTo(-1.5, -0.1); c.lineTo(1.5, -0.1); c.lineTo(1.55, -0.5); c.lineTo(0.6, -0.6);
+    c.lineTo(0.35, -1.05); c.lineTo(-0.85, -1.05); c.lineTo(-1.1, -0.62); c.lineTo(-1.5, -0.58);
+    c.closePath(); c.fill();
+    c.fillStyle = '#0b1238';
+    c.beginPath();
+    c.moveTo(-0.72, -1.0); c.lineTo(0.26, -1.0); c.lineTo(0.4, -0.62); c.lineTo(-0.9, -0.62);
+    c.closePath(); c.fill();
+    if (driver) head(c, v, false);
+    c.strokeStyle = '#0b1238'; c.lineWidth = 0.06;
+    c.beginPath(); c.moveTo(-1.45, -0.28); c.lineTo(1.5, -0.28); c.stroke();
+    c.beginPath(); c.arc(1.5, -0.4, 0.08, 0, PI * 2); c.fillStyle = '#fff6b0'; c.fill();
+    var o = { tw: 0.1, tire: '#4a5aa8', fill: '#0b1030', rim: 0.55, sw: 0.035, spoke: '#c9d3ff', n: 5, hub: col, hubr: 0.07 };
+    wheel(c, -LB, v.RW, s0, o); wheel(c, LB, v.RW, s1, o);
+  }
+
+  function drawTruck(c, v, s0, s1, driver) {
+    var col = v.color, LB = v.LB;
+    var o = { tw: 0.18, tire: '#5a4c9a', fill: '#0b1030', rim: 0.5, sw: 0.05, spoke: '#e8eeff', n: 6, hub: col, hubr: 0.1 };
+    wheel(c, -LB, v.RW, s0, o); wheel(c, LB, v.RW, s1, o);
+    c.strokeStyle = '#8a97c4'; c.lineWidth = 0.1;
+    c.beginPath();
+    c.moveTo(-LB, 0); c.lineTo(-LB, -0.66); c.moveTo(LB, 0); c.lineTo(LB, -0.66);
+    c.stroke();
+    c.fillStyle = col;
+    c.beginPath();
+    c.moveTo(-1.9, -0.66); c.lineTo(1.9, -0.66); c.lineTo(1.95, -1.0); c.lineTo(1.0, -1.05);
+    c.lineTo(0.65, -1.55); c.lineTo(-0.55, -1.55); c.lineTo(-0.85, -1.05); c.lineTo(-1.9, -1.0);
+    c.closePath(); c.fill();
+    c.fillStyle = '#0b1238';
+    c.beginPath();
+    c.moveTo(-0.45, -1.5); c.lineTo(0.58, -1.5); c.lineTo(0.85, -1.08); c.lineTo(-0.7, -1.08);
+    c.closePath(); c.fill();
+    if (driver) head(c, v, false);
+    c.strokeStyle = '#e8eeff'; c.lineWidth = 0.06;
+    c.beginPath(); c.moveTo(-1.75, -0.82); c.lineTo(1.75, -0.82); c.stroke();
+    c.beginPath(); c.arc(1.9, -0.84, 0.1, 0, PI * 2); c.fillStyle = '#fff6b0'; c.fill();
+  }
+
+  function drawVehicle(c, key, s0, s1, driver) {
+    var v = VEH[key];
+    c.lineCap = 'round'; c.lineJoin = 'round';
+    if (key === 'moto') drawMoto(c, v, s0, s1, driver);
+    else if (key === 'bike') drawBike(c, v, s0, s1, driver);
+    else if (key === 'jeep') drawJeep(c, v, s0, s1, driver);
+    else drawTruck(c, v, s0, s1, driver);
+  }
+
+  /* ---------- menu ---------- */
+  function drawVehPreview(cv, key) {
+    var c = cv.getContext('2d'), v = VEH[key];
+    c.fillStyle = '#0a1138'; c.fillRect(0, 0, cv.width, cv.height);
+    var sc = Math.min(150 / v.w, 76 / (v.h + v.RW * 2));
+    c.save();
+    c.translate(96, 94 - v.RW * sc);
+    c.scale(sc, sc);
+    drawVehicle(c, key, 0.5, 0.9, true);
+    c.restore();
+    c.strokeStyle = '#38d6ff'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(10, 94); c.lineTo(182, 94); c.stroke();
+  }
+  function previewTrack(key, w, h) {
+    var sp = pts, sc = coins, sr = rng, sg = SEG, sm = MAP, spi = pits, spa = pads, slg = lastGap, sgf = GAPFROM, out = [], x, y;
+    MAP = MAPS[key]; SEG = MAP.seg; rng = mulberry32(31); pts = []; coins = []; pits = []; pads = []; lastGap = -99; GAPFROM = 6; FORCE = 1;
+    ensure(80);
+    for (x = 0; x <= w; x += 4) {
+      y = groundRaw(12 + x * 0.27);
+      out.push(y > 28 ? h + 6 : clamp(h * 0.62 + y * h * 0.07, h * 0.3, h * 0.92));
+    }
+    pts = sp; coins = sc; rng = sr; SEG = sg; MAP = sm; pits = spi; pads = spa; lastGap = slg; GAPFROM = sgf; FORCE = 0;
+    return out;
+  }
+  function drawMapPreview(cv, key) {
+    var m = MAPS[key], c = cv.getContext('2d'), w = cv.width, h = cv.height, x, y;
+    var g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, m.sky[0]); g.addColorStop(0.75, m.sky[1]); g.addColorStop(1, m.sky[1]);
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    if (m.orb) { c.beginPath(); c.arc(w * m.orb.x, h * m.orb.y, h * m.orb.r, 0, PI * 2); c.fillStyle = m.orb.c; c.fill(); }
+    c.beginPath(); c.moveTo(0, h);
+    for (x = 0; x <= w; x += 4) c.lineTo(x, h * 0.62 - h * 0.16 * (0.5 + 0.5 * Math.sin(x * 0.04 + 1)));
+    c.lineTo(w, h); c.closePath(); c.fillStyle = m.mtn[0]; c.fill();
+    var tr = previewTrack(key, w, h);
+    function surf(xx) { return tr[Math.min(tr.length - 1, Math.max(0, Math.round(xx / 4)))]; }
+    c.beginPath(); c.moveTo(0, h);
+    for (x = 0; x <= w; x += 4) c.lineTo(x, surf(x));
+    c.lineTo(w, h); c.closePath();
+    var gg = c.createLinearGradient(0, h * 0.5, 0, h);
+    gg.addColorStop(0, m.gTop); gg.addColorStop(1, m.gBot);
+    c.fillStyle = gg; c.fill();
+    c.beginPath();
+    for (x = 0; x <= w; x += 4) { y = surf(x); if (x === 0) c.moveTo(x, y); else c.lineTo(x, y); }
+    c.strokeStyle = m.line; c.lineWidth = 3; c.stroke();
+  }
+  function drawPreviews() {
+    var list = panel.querySelectorAll('canvas[data-pv]');
+    for (var i = 0; i < list.length; i++) {
+      var pv = list[i].getAttribute('data-pv'), kind = pv.charAt(0), key = pv.slice(1);
+      if (kind === 'h') drawHomeScene(list[i]); else if (kind === 'v') drawVehPreview(list[i], key); else drawMapPreview(list[i], key);
+    }
+  }
+
+  /* ---------- menu: tabs, screens, missions, daily reward ---------- */
+  var mroot = document.getElementById('mroot'), mtop = document.getElementById('mtop'),
+      mscreen = document.getElementById('mscreen'), mtabs = document.getElementById('mtabs'),
+      mmodal = document.getElementById('mmodal');
+  var ui = { tab: 'home', gcat: 'veh', sub: '', msg: '' }, lastKey = '', dailyShown = false;
+  var SV = function (inner) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + inner + '</svg>';
+  };
+  var ICON = {
+    cup: SV('<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H4v1a3 3 0 0 0 4 2.8M16 6h4v1a3 3 0 0 1-4 2.8M12 13v4M8 21h8M10 17h4"/>'),
+    coin: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="#ffc933" stroke="#b8860b" stroke-width="2"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="#b8860b" stroke-width="1.6"/></svg>',
+    cart: SV('<path d="M3 4h2.2l2.2 10.2a2 2 0 0 0 2 1.6h7.2a2 2 0 0 0 1.9-1.4L20.5 8H6.1"/><circle cx="10" cy="20" r="1.4" fill="currentColor"/><circle cx="17" cy="20" r="1.4" fill="currentColor"/>'),
+    gear: SV('<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7.5" stroke-dasharray="3.4 2.6"/>'),
+    home: SV('<path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'),
+    flag: SV('<path d="M5 21V4M5 4h12l-2.5 4L17 12H5"/>'),
+    bars: SV('<path d="M4 20V10M10 20V4M16 20v-7M2 20h20"/>'),
+    gift: SV('<rect x="4" y="10" width="16" height="10" rx="1"/><path d="M12 10v10M3 7h18v3H3zM12 7C10 3 6 4 7 7M12 7c2-4 6-3 5 0"/>'),
+    map: SV('<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>'),
+    sliders: SV('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>'),
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>',
+    check: SV('<path d="M5 12.5 10 17.5 19 7"/>')
+  };
+  var TABS = [
+    { id: 'shop', name: 'Do‘kon', icon: ICON.cart },
+    { id: 'garage', name: 'Garaj', icon: ICON.gear },
+    { id: 'home', name: 'Bosh', icon: ICON.home },
+    { id: 'missions', name: 'Vazifalar', icon: ICON.flag },
+    { id: 'records', name: 'Rekordlar', icon: ICON.bars }
+  ];
+  var RANKS = ['TEMIR', 'BRONZA', 'KUMUSH', 'OLTIN', 'PLATINA', 'ALMOS'];
+  var DAILY = [20, 20, 30, 30, 40, 40];
+  var DMS = [
+    { id: 'coin', key: 'coins', target: 25, reward: 20, text: 'Bugun 25 ta tanga yig‘ing' },
+    { id: 'flip', key: 'flips', target: 3, reward: 25, text: 'Bugun 3 ta salto qiling' },
+    { id: 'dist', key: 'dist', target: 500, reward: 25, text: 'Bugun jami 500 m yuring' }
+  ];
+
+  function fmtDate(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  function todayStr() { return fmtDate(new Date()); }
+  function yesterdayStr() { var d = new Date(); d.setDate(d.getDate() - 1); return fmtDate(d); }
+  function dailyInfo() {
+    if (daily.last === todayStr()) return { can: false, day: daily.streak };
+    var st = daily.streak;
+    if (daily.last !== yesterdayStr()) st = 0;
+    if (st >= 7) st = 0;
+    return { can: true, day: st };
+  }
+  function dmSync() {
+    var t = todayStr();
+    if (dm.date !== t) { dm.date = t; dm.coins = 0; dm.flips = 0; dm.dist = 0; dm.done = {}; }
+  }
+  function claimable() {
+    dmSync();
+    var n = 0;
+    for (var i = 0; i < DMS.length; i++) if (!dm.done[DMS[i].id] && dm[DMS[i].key] >= DMS[i].target) n++;
+    return n;
+  }
+  function chInfo(i) {
+    var t = i % 3, k = Math.floor(i / 3), target, text;
+    if (t === 0) { target = 8 + 3 * k; text = 'Bir yurishda ' + target + ' ta tanga yig‘ing'; }
+    else if (t === 1) { target = 100 + 40 * k; text = 'Bir yurishda ' + target + ' m yuring'; }
+    else { target = 1 + Math.floor(k / 2); text = 'Bir yurishda ' + target + ' ta salto qiling'; }
+    return { t: t, target: target, text: text, reward: 20 + 2 * k };
+  }
+  function rankInfo() {
+    var t = prog.trophies, big = Math.min(RANKS.length - 1, Math.floor(t / 90)), r = t - big * 90;
+    return { name: RANKS[big] + ' ' + Math.min(3, 1 + Math.floor(r / 30)), frac: r >= 90 ? 1 : (r % 30) / 30 };
+  }
+  function plevel() { return 1 + Math.floor((prog.dist + prog.flips * 20) / 300); }
+  function bestOf(mk) {
+    var v = null;
+    try { v = localStorage.getItem('neonmoto-best-' + mk); if (v === null && mk === 'neon') v = localStorage.getItem('neonmoto-best'); } catch (e) {}
+    return parseInt(v || '0', 10) || 0;
+  }
+  function vsum(k) { var n = 0; for (var i = 0; i < UPGS.length; i++) n += lv(k, UPGS[i].id); return n; }
+  function pbar(frac, label) {
+    return '<div class="pbar"><i style="width:' + Math.round(clamp(frac, 0, 1) * 100) + '%"></i><em>' + label + '</em></div>';
+  }
+  function pipsHtml(L) {
+    var h = '';
+    for (var i = 0; i < MAXLV; i++) h += '<span class="pip' + (i < L ? ' on' : '') + '"></span>';
+    return h;
+  }
+  function mhead(title) {
+    return '<div class="mhead"><button class="sbtn cut blue" data-back="1" type="button">Orqaga</button><h2>' + title + '</h2></div>';
+  }
+  function toast() { return ui.msg ? '<p class="toast">' + ui.msg + '</p>' : ''; }
+
+  /* run end: bank coins, update progress and challenge */
+  function endRun(dist) {
+    dmSync();
+    var res = { done: null };
+    wallet += coinN;
+    prog.runs++; prog.dist += dist; prog.coins += coinN; prog.flips += flipN;
+    dm.coins += coinN; dm.flips += flipN; dm.dist += dist;
+    if (prog.ch < 100) {
+      var c = chInfo(prog.ch), val = c.t === 0 ? coinN : (c.t === 1 ? dist : flipN);
+      if (val > prog.cp) prog.cp = val;
+      if (prog.cp >= c.target) { res.done = c; prog.ch++; prog.cp = 0; prog.trophies += 10; wallet += c.reward; }
+    }
+    saveWallet();
+    return res;
+  }
+
+  /* purchases and rewards */
+  function buyVeh(key) {
+    if (owned[key]) return;
+    if (wallet < COST[key]) { ui.msg = VEH[key].name + ' uchun yana ' + (COST[key] - wallet) + ' tanga kerak. Tanga yig‘ing!'; render(); return; }
+    wallet -= COST[key]; owned[key] = 1; saveWallet(); sfxCoin();
+    pick('v', key);
+    ui.msg = VEH[key].name + ' sotib olindi va tanlandi!';
+    render();
+  }
+  function buyUpg(id) {
+    var u = findUpg(id), vk = sel.v, L = lv(vk, id);
+    if (!u || L >= MAXLV) return;
+    var c = upCost(vk, u);
+    if (wallet < c) { ui.msg = 'Yana ' + (c - wallet) + ' tanga kerak. Tanga yig‘ing!'; render(); return; }
+    wallet -= c;
+    if (!upg[vk]) upg[vk] = {};
+    upg[vk][id] = L + 1;
+    saveWallet(); sfxCoin();
+    V = buildV(vk);
+    ui.msg = u.name + ' yaxshilandi!';
+    render();
+  }
+  function claimDm(id) {
+    dmSync();
+    for (var i = 0; i < DMS.length; i++) {
+      var m = DMS[i];
+      if (m.id === id && !dm.done[id] && dm[m.key] >= m.target) {
+        dm.done[id] = 1; wallet += m.reward; saveWallet(); sfxCoin();
+        ui.msg = '+' + m.reward + ' tanga olindi!';
+      }
+    }
+    render();
+  }
+  function claimDaily() {
+    var inf = dailyInfo();
+    if (!inf.can) return;
+    var d = inf.day;
+    if (d === 6) {
+      if (!owned.truck) { owned.truck = 1; ui.msg = 'Monster truck ochildi!'; }
+      else { wallet += 100; ui.msg = '+100 tanga'; }
+    } else { wallet += DAILY[d]; ui.msg = '+' + DAILY[d] + ' tanga'; }
+    daily.last = todayStr(); daily.streak = d + 1;
+    saveWallet(); sfxCoin();
+    renderDaily(); render();
+  }
+  function openDaily() { renderDaily(); mmodal.hidden = false; }
+  function renderDaily() {
+    var inf = dailyInfo(), claimed = inf.can ? inf.day : daily.streak, cells = '', i;
+    for (i = 0; i < 7; i++) {
+      var st = i < claimed ? 'done' : (i === inf.day && inf.can ? 'today' : '');
+      var lab = i === 6 ? (owned.truck && st !== 'done' ? '+100' : 'Monster truck') : '+' + DAILY[i];
+      cells += '<div class="dday cut ' + st + (i === 6 ? ' wide' : '') + '"><span class="dn">' + (i + 1) + '-kun</span>' +
+        (st === 'done' ? ICON.check : (i === 6 ? ICON.gift : ICON.coin)) + '<span class="dv">' + lab + '</span></div>';
+    }
+    mmodal.innerHTML = '<div class="dlg cut"><h2>Kundalik sovg‘a</h2><div class="dgrid">' + cells + '</div><div class="dfoot">' +
+      (inf.can ? '<button class="sbtn cut" data-claimdaily="1" type="button">Olish</button>' : '<span class="dnote">Bugungi sovg‘a olingan. Ertaga qaytib keling.</span>') +
+      '<button class="sbtn cut blue" data-close="1" type="button">Yopish</button></div></div>';
+  }
+
+  /* screens */
+  function screenHome() {
+    var r = rankInfo(), ci = Math.min(prog.ch, 99), c = chInfo(ci), inf = dailyInfo();
+    return '<div class="hrow">' +
+      '<div class="hcol"><button class="hbtn cut" data-tab="garage" data-gcat="map" type="button">' + ICON.map + '<span>Xarita</span></button></div>' +
+      '<div class="rank cut"><div class="rname">' + r.name + '</div><div class="rbar"><i style="width:' + Math.round(r.frac * 100) + '%"></i></div>' +
+      '<div class="rtro">' + ICON.cup + prog.trophies + '</div></div>' +
+      '<div class="hcol"><button class="hbtn cut" data-sub="settings" type="button">' + ICON.sliders + '<span>Sozlama</span></button>' +
+      '<button class="hbtn cut" data-open="daily" type="button">' + ICON.gift + '<span>Sovg‘a</span>' + (inf.can ? '<span class="badge">!</span>' : '') + '</button></div>' +
+      '</div>' +
+      '<div class="scene"><canvas width="480" height="260" data-pv="h"></canvas></div>' +
+      '<div class="chal cut"><span class="label">Sinov ' + (ci + 1) + '/100</span>' +
+      pbar(prog.cp / c.target, Math.min(prog.cp, c.target) + '/' + c.target) + '<span class="t">' + c.text + '</span></div>' +
+      '<button class="play hex" id="go" type="button">' + ICON.play + '<span>O‘ynash</span></button>';
+  }
+  function offerHtml(k) {
+    var v = VEH[k], own = owned[k];
+    return '<div class="offer cut" style="--edge:' + v.color + '"><canvas width="192" height="112" data-pv="v' + k + '"></canvas>' +
+      '<div class="itext"><span class="oname">' + v.name + '</span><span class="odesc">' + v.desc + '</span>' +
+      (own ? '<span class="vsub">Sotib olingan</span>' : '<button class="sbtn cut" data-buyv="' + k + '" type="button">' + ICON.coin + COST[k] + '</button>') +
+      '</div></div>';
+  }
+  function screenShop() {
+    var inf = dailyInfo(), h = '<div class="sect">Do‘kon</div>' + toast() +
+      '<button class="mrow cut" data-open="daily" type="button"><div class="mtxt"><b>Kundalik sovg‘a</b><span class="label">' +
+      (inf.can ? 'Olishga tayyor' : 'Bugun olingan') + '</span></div><div class="mrew">' + ICON.gift + '</div></button>' +
+      '<div class="sect">Transportlar</div>';
+    for (var k in VEH) h += offerHtml(k);
+    return h;
+  }
+  function urowHtml(u) {
+    var L = lv(sel.v, u.id);
+    return '<button type="button" class="urow cut" data-sub="upg:' + u.id + '"><span class="itext"><span class="oname">' + u.name +
+      '</span><span class="odesc">' + u.short + '</span></span><span class="uinfo"><span class="pips">' + pipsHtml(L) +
+      '</span><span class="lock">' + (L >= MAXLV ? 'MAX' : upCost(sel.v, u) + ' tanga') + '</span></span></button>';
+  }
+  function screenGarage() {
+    var total = vsum(sel.v), max = UPGS.length * MAXLV, k, i, h, cats = '';
+    var CATS = [['veh', 'Transport'], ['map', 'Xarita'], ['upg', 'Yaxshilash']];
+    for (i = 0; i < CATS.length; i++) cats += '<button type="button" class="gcat' + (ui.gcat === CATS[i][0] ? ' on' : '') + '" data-gcat="' + CATS[i][0] + '">' + CATS[i][1] + '</button>';
+    h = '<div class="gtop cut"><div class="scene"><canvas width="480" height="260" data-pv="h"></canvas></div>' +
+      pbar(total / max, VEH[sel.v].name + ' · yaxshilash ' + total + '/' + max) + '</div>' + toast() + '<div class="gcats">' + cats + '</div>';
+    if (ui.gcat === 'veh') {
+      h += '<div class="cgrid">';
+      for (k in VEH) {
+        var own = owned[k], on = k === sel.v;
+        h += '<button type="button" class="vcard cut' + (own ? '' : ' locked') + '" style="--edge:' + (on ? '#fff' : VEH[k].color) + '" data-v="' + k + '">' +
+          '<canvas width="192" height="112" data-pv="v' + k + '"></canvas><span class="vname">' + VEH[k].name + '</span>' +
+          '<span class="vsub' + (own ? '' : ' coin') + '">' + (own ? 'Daraja ' + vsum(k) + (on ? ' · Tanlangan' : '') : 'Qulflangan · ' + COST[k]) + '</span></button>';
+      }
+      h += '</div>';
+    } else if (ui.gcat === 'map') {
+      h += '<div class="cgrid">';
+      for (k in MAPS) {
+        var mo = k === sel.m;
+        h += '<button type="button" class="vcard cut" style="--edge:' + (mo ? '#fff' : 'rgba(56,214,255,.55)') + '" data-m="' + k + '">' +
+          '<canvas width="192" height="112" data-pv="m' + k + '"></canvas><span class="vname">' + MAPS[k].name + '</span>' +
+          '<span class="vsub">' + (mo ? 'Tanlangan · ' : '') + 'Rekord ' + bestOf(k) + ' m</span></button>';
+      }
+      h += '</div>';
+    } else {
+      for (i = 0; i < UPGS.length; i++) h += urowHtml(UPGS[i]);
+    }
+    return h;
+  }
+  function screenUpg(id) {
+    var u = findUpg(id), L = lv(sel.v, id);
+    return mhead(u.name) + toast() +
+      '<div class="upvis"><canvas width="192" height="112" data-pv="v' + sel.v + '"></canvas><div class="itext"><span class="oname">' +
+      VEH[sel.v].name + '</span><div class="pips">' + pipsHtml(L) + '</div><span class="odesc">Daraja ' + L + ' / ' + MAXLV + '</span></div></div>' +
+      '<p>' + u.desc + '</p>' +
+      '<div class="stat2"><div><span class="label">Hozir</span><span class="value">+' + (u.pct * L) + '%</span></div>' +
+      '<div><span class="label">Keyingi daraja</span><span class="value coin">' + (L < MAXLV ? '+' + (u.pct * (L + 1)) + '%' : 'Maksimal') + '</span></div></div>' +
+      (L < MAXLV
+        ? '<button class="go" data-buy="' + id + '" type="button">Yaxshilash · ' + upCost(sel.v, u) + ' tanga</button>'
+        : '<button class="go alt" type="button" disabled>Maksimal daraja</button>');
+  }
+  function screenMissions() {
+    dmSync();
+    var ci = Math.min(prog.ch, 99), c = chInfo(ci), i;
+    var h = '<div class="sect">Sinov<small>' + (ci + 1) + '/100</small></div>' + toast() +
+      '<div class="mrow cut"><div class="mtxt"><b>' + c.text + '</b>' + pbar(prog.cp / c.target, Math.min(prog.cp, c.target) + '/' + c.target) +
+      '</div><div class="mrew">' + ICON.cup + '10<small>+' + c.reward + ' tanga</small></div></div>' +
+      '<p>Sinovni bitta yurish ichida bajarish kerak. Bajarilsa, kubok va tanga avtomatik beriladi.</p>' +
+      '<div class="sect">Kundalik vazifalar<small>Har kuni yangilanadi</small></div>';
+    for (i = 0; i < DMS.length; i++) {
+      var m = DMS[i], val = Math.min(dm[m.key], m.target), ready = !dm.done[m.id] && dm[m.key] >= m.target;
+      h += '<div class="mrow cut"><div class="mtxt"><b>' + m.text + '</b>' + pbar(val / m.target, val + '/' + m.target) + '</div>' +
+        (dm.done[m.id] ? '<span class="mdone">Olindi</span>'
+          : '<button class="sbtn cut' + (ready ? '' : ' off') + '"' + (ready ? ' data-claimdm="' + m.id + '"' : ' disabled') + ' type="button">' + ICON.coin + m.reward + '</button>') + '</div>';
+    }
+    return h;
+  }
+  function screenRecords() {
+    var h = '<div class="sect">Rekordlar</div>', k;
+    for (k in MAPS) h += '<div class="mrow cut"><div class="mtxt"><b>' + MAPS[k].name + '</b></div><div class="mrew">' + bestOf(k) + ' m</div></div>';
+    h += '<div class="sect">Umumiy natijalar</div><div class="sgrid">' +
+      '<div class="scell cut"><span class="label">Yurishlar</span><span class="value">' + prog.runs + '</span></div>' +
+      '<div class="scell cut"><span class="label">Masofa</span><span class="value">' + prog.dist + '<small>m</small></span></div>' +
+      '<div class="scell cut"><span class="label">Tanga</span><span class="value coin">' + prog.coins + '</span></div>' +
+      '<div class="scell cut"><span class="label">Salto</span><span class="value">' + prog.flips + '</span></div></div>';
+    return h;
+  }
+  function screenSettings() {
+    return mhead('Sozlamalar') +
+      '<button class="sbtn cut blue wide" id="snd" type="button">' + sndLabel() + '</button>' +
+      '<p>Tovush dvigatel, tanga va yiqilish ovozlarini boshqaradi. Tanlovingiz saqlanadi.</p>' +
+      '<div class="sect">Qo‘llanma</div>' +
+      '<p><b>Gaz</b> — o‘ng tugma. <b>Tormoz</b> — chap tugma. Kompyuterda ← → yoki A D, boshlash uchun Space.</p>' +
+      '<p>Boshingiz yerga tegsa yutqazasiz. Tepalikda gazni ushlab turing, pastga tushishda tormozni bosing.</p>' +
+      '<p>Havoda gaz burunni ko‘taradi, tormoz pastga tushiradi. To‘liq aylanib omon tushsangiz, har salto uchun 5 tanga olasiz.</p>' +
+      '<p>Tangalarga Do‘konda yangi transport sotib oling yoki Garajda dvigatel, amortizator, shina, tormoz va havo boshqaruvini yaxshilang.</p>';
+  }
+
+  function renderTop() {
+    mtop.innerHTML = '<div class="mchip cut" style="justify-content:flex-start">' + ICON.cup + '<b>' + prog.trophies + '</b></div>' +
+      '<div class="mcenter"><span class="mtitle">Daraja</span><b class="mlvl">' + plevel() + '</b></div>' +
+      '<div class="mchip cut" style="justify-content:flex-end">' + ICON.coin + '<b>' + wallet + '</b>' +
+      '<button class="mplus" data-tab="shop" type="button" aria-label="Do‘kon">+</button></div>';
+  }
+  function badgeFor(id) {
+    if (id === 'home') return dailyInfo().can ? '!' : '';
+    if (id === 'missions') { var n = claimable(); return n ? String(n) : ''; }
+    return '';
+  }
+  function renderTabs() {
+    var h = '';
+    for (var i = 0; i < TABS.length; i++) {
+      var t = TABS[i], b = badgeFor(t.id);
+      h += '<button type="button" class="mtab' + (ui.tab === t.id ? ' on' : '') + '" data-tab="' + t.id + '">' + t.icon +
+        '<span class="tl">' + t.name + '</span>' + (b ? '<span class="badge">' + b + '</span>' : '') + '</button>';
+    }
+    mtabs.innerHTML = h;
+  }
+  function render() {
+    var key = ui.tab + '|' + ui.sub + '|' + ui.gcat, top = mscreen.scrollTop, same = key === lastKey, h;
+    lastKey = key;
+    renderTop();
+    if (ui.sub === 'settings') h = screenSettings();
+    else if (ui.sub.indexOf('upg:') === 0) h = screenUpg(ui.sub.slice(4));
+    else if (ui.tab === 'shop') h = screenShop();
+    else if (ui.tab === 'garage') h = screenGarage();
+    else if (ui.tab === 'missions') h = screenMissions();
+    else if (ui.tab === 'records') h = screenRecords();
+    else h = screenHome();
+    mscreen.innerHTML = h;
+    renderTabs();
+    drawPreviews();
+    mscreen.scrollTop = same ? top : 0;
+  }
+
+  function showMenu(tab) {
+    if (state === 'play') endRun(Math.floor(maxX - 3));
+    state = 'menu'; panelShown = true;
+    keyIn.gas = keyIn.brake = false;
+    newRun(MENU_SEED);
+    coinN = 0; flipN = 0; maxX = 3; camX = bike.x; camY = bike.y;
+    var ok = false;
+    for (var i = 0; i < TABS.length; i++) if (TABS[i].id === tab) ok = true;
+    ui.tab = ok ? tab : 'home'; ui.sub = ''; ui.msg = '';
+    card.innerHTML = ''; card.hidden = true;
+    panel.classList.add('full');
+    mroot.hidden = false; mmodal.hidden = true;
+    panel.hidden = false;
+    render();
+    if (!dailyShown && dailyInfo().can) { dailyShown = true; openDaily(); }
+  }
+
+  function drawHomeScene(cv) {
+    var c = cv.getContext('2d'), w = cv.width, h = cv.height, v = VEH[sel.v], i, seed = 7;
+    var g = c.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, MAP.sky[0]); g.addColorStop(0.85, MAP.sky[1]); g.addColorStop(1, MAP.sky[1]);
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    if (MAP.orb) { c.beginPath(); c.arc(w * MAP.orb.x, h * MAP.orb.y, h * MAP.orb.r * 1.2, 0, PI * 2); c.fillStyle = MAP.orb.c; c.fill(); }
+    c.fillStyle = 'rgba(232, 238, 255, ' + MAP.star + ')';
+    for (i = 0; i < 40; i++) {
+      seed = (seed * 9301 + 49297) % 233280; var sx = seed / 233280 * w;
+      seed = (seed * 9301 + 49297) % 233280; var sy = seed / 233280 * h * 0.55;
+      c.beginPath(); c.arc(sx, sy, 1.3, 0, PI * 2); c.fill();
+    }
+    var gy = h * 0.8;
+    function layer(base, amp, freq, col) {
+      c.beginPath(); c.moveTo(0, h);
+      for (var x = 0; x <= w; x += 6) c.lineTo(x, base - amp * (0.5 + 0.5 * Math.sin(x * freq)) - amp * 0.4 * Math.sin(x * freq * 2.3 + 1.7));
+      c.lineTo(w, h); c.closePath(); c.fillStyle = col; c.fill();
+    }
+    layer(gy - 6, h * 0.22, 0.012, MAP.mtn[0]);
+    layer(gy, h * 0.12, 0.02, MAP.mtn[1]);
+    var gg = c.createLinearGradient(0, gy, 0, h);
+    gg.addColorStop(0, MAP.gTop); gg.addColorStop(1, MAP.gBot);
+    c.fillStyle = gg; c.fillRect(0, gy, w, h - gy);
+    c.save();
+    c.strokeStyle = MAP.line; c.lineWidth = 4; c.shadowColor = MAP.glow; c.shadowBlur = 14;
+    c.beginPath(); c.moveTo(0, gy); c.lineTo(w, gy); c.stroke();
+    c.restore();
+    var sc = Math.min(w * 0.52 / v.w, (gy - 18) * 0.62 / (v.h + v.RW));
+    c.save();
+    c.translate(w / 2, gy - v.RW * sc - 2);
+    c.scale(sc, sc);
+    drawVehicle(c, sel.v, 0.4, 1.1, true);
+    c.restore();
+  }
+
+  function showCrash(dist, isRecord) {
+    var r = crashInfo && crashInfo.res, extra = '';
+    if (r && r.done) extra = '<p class="toast">Sinov bajarildi: ' + r.done.text + '. +10 kubok, +' + r.done.reward + ' tanga.</p>';
+    card.innerHTML =
+      '<h1>' + (isRecord ? 'Yangi rekord!' : 'Yiqildingiz') + '</h1>' +
+      '<p>' + VEH[sel.v].name + ' · ' + MAPS[sel.m].name + ' · hisobingiz: ' + wallet + ' tanga</p>' +
+      '<div class="results">' +
+      '<div><span class="label">Masofa</span><span class="value">' + dist + '<small>m</small></span></div>' +
+      '<div><span class="label">Tanga</span><span class="value coin">' + coinN + '</span></div>' +
+      '<div><span class="label">Rekord</span><span class="value">' + best + '<small>m</small></span></div>' +
+      '</div>' + extra +
+      '<div class="row"><button class="go alt" id="tomenu" type="button">Menyu</button>' +
+      '<button class="go" id="retry" type="button">Qayta urinish</button></div>';
+    mroot.hidden = true; mmodal.hidden = true;
+    panel.classList.remove('full');
+    card.hidden = false; panel.hidden = false; panelShown = true;
+    try { document.getElementById('retry').focus({ preventScroll: true }); } catch (e) {}
+  }
+
+  function pick(kind, key) {
+    if (kind === 'v') { sel.v = key; V = buildV(key); applyZoom(); }
+    else { sel.m = key; MAP = MAPS[key]; buildSky(); loadBest(); }
+    saveSel();
+    newRun(MENU_SEED);
+    camX = bike.x; camY = bike.y;
+  }
+
+  card.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('button') : null;
+    if (!t) return;
+    if (t.id === 'retry') startGame();
+    else if (t.id === 'tomenu') showMenu();
+  });
+
+  mroot.addEventListener('click', function (e) {
+    if (e.target === mmodal) { mmodal.hidden = true; return; }
+    var t = e.target.closest ? e.target.closest('button') : null;
+    if (!t || t.disabled) return;
+    var d = t.dataset;
+    if (t.id === 'go') { startGame(); return; }
+    if (t.id === 'snd') {
+      soundOn = !soundOn;
+      try { localStorage.setItem('neonmoto-sound', soundOn ? '1' : '0'); } catch (err) {}
+      t.textContent = sndLabel();
+      if (soundOn) sfxCoin();
+      return;
+    }
+    if (d.close) { mmodal.hidden = true; return; }
+    if (d.open === 'daily') { openDaily(); return; }
+    if (d.claimdaily) { claimDaily(); return; }
+    if (d.claimdm) { claimDm(d.claimdm); return; }
+    if (d.buyv) { buyVeh(d.buyv); return; }
+    if (d.buy) { buyUpg(d.buy); return; }
+    if (d.v) {
+      if (owned[d.v]) { pick('v', d.v); ui.msg = ''; }
+      else ui.msg = VEH[d.v].name + ' qulflangan. Do‘kondan sotib oling (' + COST[d.v] + ' tanga).';
+      render(); return;
+    }
+    if (d.m) { pick('m', d.m); ui.msg = ''; render(); return; }
+    if (d.back) { ui.sub = ''; ui.msg = ''; render(); return; }
+    if (d.sub) { ui.sub = d.sub; ui.msg = ''; render(); return; }
+    if (d.tab || d.gcat) {
+      if (d.gcat) ui.gcat = d.gcat;
+      if (d.tab) { ui.tab = d.tab; ui.sub = ''; }
+      ui.msg = ''; render(); return;
+    }
+  });
+
+  document.getElementById('menuBtn').addEventListener('click', function () { showMenu(); });
+  ['pointerdown', 'touchend', 'click', 'keydown'].forEach(function (n) { window.addEventListener(n, audioInit, true); });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && eng) { eng.g.gain.cancelScheduledValues(0); eng.g.gain.value = 0; }
+  });
+
+  function startGame() {
+    newRun((Date.now() ^ 0x9e3779b9) >>> 0);
+    coinN = 0; flipN = 0; maxX = 3; crashT = 0; crashInfo = null;
+    camX = bike.x; camY = bike.y;
+    state = 'play';
+    panel.hidden = true; panelShown = false;
+  }
+
+  function doCrash() {
+    state = 'crashed'; crashT = 0;
+    spawnRider();
+    var dist = Math.floor(maxX - 3);
+    var rec = dist > best;
+    if (rec) {
+      best = dist;
+      try { localStorage.setItem('neonmoto-best-' + sel.m, String(best)); } catch (e) {}
+    }
+    crashInfo = { dist: dist, rec: rec, res: null };
+    crashInfo.res = endRun(dist);
+    sfxCrash(); burst(bike.x, bike.y - 0.5, 18, VEH[sel.v].color, 5);
+  }
+
+  /* ---------- playfield rendering ---------- */
+  function toX(wx) { return (wx - camX) * S + W * 0.3; }
+  function toY(wy) { return (wy - camY) * S + H * 0.5; }
+
+  function drawBackground() {
+    ctx.fillStyle = skyGrad || '#070b1f';
+    ctx.fillRect(0, 0, W, H);
+    if (MAP.orb) {
+      ctx.beginPath(); ctx.arc(W * MAP.orb.x, H * MAP.orb.y, H * MAP.orb.r, 0, PI * 2);
+      ctx.fillStyle = MAP.orb.c; ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(232, 238, 255, ' + MAP.star + ')';
+    for (var i = 0; i < stars.length; i++) {
+      var s = stars[i];
+      var x = (((s.x * W - camX * S * 0.02) % W) + W) % W;
+      ctx.beginPath(); ctx.arc(x, s.y * H, s.r, 0, PI * 2); ctx.fill();
+    }
+    function layer(par, base, amp, freq, color) {
+      ctx.beginPath(); ctx.moveTo(0, H);
+      for (var sx = 0; sx <= W + 8; sx += 8) {
+        var u = sx + camX * S * par;
+        var y = base - amp * (0.5 + 0.5 * Math.sin(u * freq)) - amp * 0.4 * Math.sin(u * freq * 2.3 + 1.7);
+        ctx.lineTo(sx, y);
+      }
+      ctx.lineTo(W, H); ctx.closePath();
+      ctx.fillStyle = color; ctx.fill();
+    }
+    layer(0.12, H * 0.66, H * 0.14, 0.006, MAP.mtn[0]);
+    layer(0.25, H * 0.74, H * 0.1, 0.01, MAP.mtn[1]);
+  }
+
+  function drawGround() {
+    var i, sx, wx;
+    ctx.beginPath();
+    ctx.moveTo(-8, H + 8);
+    for (sx = -8; sx <= W + 8; sx += 6) {
+      wx = camX + (sx - W * 0.3) / S;
+      ctx.lineTo(sx, toY(ground(wx)));
+    }
+    ctx.lineTo(W + 8, H + 8);
+    ctx.closePath();
+    var g = ctx.createLinearGradient(0, H * 0.25, 0, H);
+    g.addColorStop(0, MAP.gTop);
+    g.addColorStop(1, MAP.gBot);
+    ctx.fillStyle = g; ctx.fill();
+
+    ctx.beginPath();
+    for (sx = -8, i = 0; sx <= W + 8; sx += 6, i++) {
+      wx = camX + (sx - W * 0.3) / S;
+      var y = toY(ground(wx));
+      if (i === 0) ctx.moveTo(sx, y); else ctx.lineTo(sx, y);
+    }
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = MAP.line; ctx.lineWidth = 7;
+    ctx.shadowColor = MAP.glow; ctx.shadowBlur = 18;
+    ctx.stroke();
+    ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+
+  function drawPads() {
+    for (var i = 0; i < pads.length; i++) {
+      var p = pads[i], sx = toX(p.x);
+      if (sx < -40 || sx > W + 40) continue;
+      ctx.save();
+      ctx.translate(sx, toY(ground(p.x)));
+      ctx.rotate(Math.atan(slope(p.x)));
+      ctx.globalAlpha = p.used ? 0.25 : 1;
+      ctx.strokeStyle = '#7ddc1f'; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.shadowColor = '#7ddc1f'; ctx.shadowBlur = 8;
+      for (var k = -1; k <= 1; k++) {
+        var cx = k * 0.5 * S;
+        ctx.beginPath();
+        ctx.moveTo(cx - 0.12 * S, -0.68 * S); ctx.lineTo(cx + 0.12 * S, -0.46 * S); ctx.lineTo(cx - 0.12 * S, -0.24 * S);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+  function drawCoins(t) {
+    for (var i = 0; i < coins.length; i++) {
+      var c = coins[i];
+      if (c.got) continue;
+      var sx = toX(c.x);
+      if (sx < -20 || sx > W + 20) continue;
+      var sy = toY(c.y);
+      var sq = Math.abs(Math.cos(t * 3 + c.x));
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.shadowColor = 'rgba(255, 201, 51, .8)'; ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.ellipse(0, 0, Math.max(1.5, 0.22 * S * sq), 0.22 * S, 0, 0, PI * 2);
+      ctx.fillStyle = '#ffc933'; ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 2; ctx.strokeStyle = '#b8860b'; ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function drawPlayer() {
+    var b = bike;
+    ctx.save();
+    ctx.translate(toX(b.x), toY(b.y));
+    ctx.rotate(b.a);
+    ctx.scale(S, S);
+    drawVehicle(ctx, sel.v, b.wheels[0].sp, b.wheels[1].sp, !rider);
+    ctx.restore();
+  }
+
+  function drawRider() {
+    var r = rider;
+    ctx.save();
+    ctx.translate(toX(r.x), toY(r.y));
+    ctx.rotate(r.a);
+    ctx.scale(S, S);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#c9d3ff'; ctx.lineWidth = 0.2;
+    ctx.beginPath(); ctx.moveTo(0, 0.2); ctx.lineTo(0, 0.85); ctx.stroke();
+    ctx.lineWidth = 0.11; ctx.strokeStyle = '#7f8fe0';
+    ctx.beginPath();
+    ctx.moveTo(0, 0.85); ctx.lineTo(-0.25, 1.3);
+    ctx.moveTo(0, 0.85); ctx.lineTo(0.25, 1.3);
+    ctx.moveTo(0, 0.3); ctx.lineTo(-0.3, 0.7);
+    ctx.moveTo(0, 0.3); ctx.lineTo(0.3, 0.7);
+    ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, 0.2, 0, PI * 2); ctx.fillStyle = '#e8eeff'; ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, 0.2, PI, 0); ctx.closePath(); ctx.fillStyle = VEH[sel.v].color; ctx.fill();
+    ctx.restore();
+  }
+
+  function updateHud() {
+    var d = Math.max(0, Math.floor(maxX - 3));
+    if (d !== lastDist) { elDist.textContent = d; lastDist = d; }
+    if (coinN !== lastCoins) { elCoins.textContent = coinN; lastCoins = coinN; }
+    if (String(best) !== elBest.textContent) elBest.textContent = best;
+  }
+
+  /* ---------- sound ---------- */
+  var actx = null, eng = null, soundOn = true;
+  try { soundOn = localStorage.getItem('neonmoto-sound') !== '0'; } catch (e) {}
+  function sndLabel() { return soundOn ? 'Tovush: ON' : 'Tovush: OFF'; }
+  function audioInit() {
+    if (actx) { if (actx.state === 'suspended') { try { actx.resume(); } catch (e) {} } return; }
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      actx = new AC();
+      var o = actx.createOscillator(), f = actx.createBiquadFilter(), g = actx.createGain();
+      o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 500; g.gain.value = 0;
+      o.connect(f); f.connect(g); g.connect(actx.destination); o.start();
+      eng = { o: o, f: f, g: g };
+    } catch (e) { actx = null; eng = null; }
+  }
+  function tone(freq, dur, type, vol, slide) {
+    if (!actx || !soundOn) return;
+    var t = actx.currentTime, o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+  }
+  function sfxCoin() { tone(880, 0.09, 'square', 0.04); setTimeout(function () { tone(1320, 0.14, 'square', 0.04); }, 70); }
+  function sfxCrash() {
+    if (!actx || !soundOn) return;
+    var len = Math.floor(actx.sampleRate * 0.5), buf = actx.createBuffer(1, len, actx.sampleRate), d = buf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+    var s = actx.createBufferSource(), g = actx.createGain();
+    s.buffer = buf; g.gain.value = 0.3; s.connect(g); g.connect(actx.destination); s.start();
+    tone(120, 0.35, 'sawtooth', 0.1, 40);
+  }
+  var ENG = { moto: [70, 0.06], bike: [0, 0], jeep: [48, 0.07], truck: [34, 0.09] };
+  function engineUpdate(on, gas, speed) {
+    if (!eng) return;
+    var e = ENG[sel.v], t = actx.currentTime, vol = 0, fr = 60;
+    if (on && soundOn && e[1] > 0) {
+      var sp = Math.min(1, Math.abs(speed) / 15);
+      fr = e[0] * (1 + sp * 2.2 + (gas ? 0.5 : 0));
+      vol = e[1] * (gas ? 1 : 0.45);
+    }
+    eng.o.frequency.setTargetAtTime(fr, t, 0.06);
+    eng.f.frequency.setTargetAtTime(300 + fr * 6, t, 0.06);
+    eng.g.gain.setTargetAtTime(vol, t, 0.08);
+  }
+
+  /* ---------- particles ---------- */
+  var parts = [];
+  function spawn(x, y, vx, vy, life, size, col) {
+    if (parts.length > 160) parts.shift();
+    parts.push({ x: x, y: y, vx: vx, vy: vy, life: life, max: life, size: size, col: col });
+  }
+  function burst(x, y, n, col, spd) {
+    for (var i = 0; i < n; i++) {
+      var a = Math.random() * PI * 2, s = (0.3 + Math.random()) * spd;
+      spawn(x, y, Math.cos(a) * s, Math.sin(a) * s, 0.5 + Math.random() * 0.4, 0.07 + Math.random() * 0.06, col);
+    }
+  }
+  function updateParts(dt) {
+    for (var i = parts.length - 1; i >= 0; i--) {
+      var p = parts[i];
+      p.life -= dt;
+      if (p.life <= 0) { parts.splice(i, 1); continue; }
+      p.vy += 4 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    }
+  }
+  function drawParts() {
+    for (var i = 0; i < parts.length; i++) {
+      var p = parts[i];
+      ctx.globalAlpha = Math.max(0, p.life / p.max);
+      ctx.fillStyle = p.col;
+      ctx.beginPath(); ctx.arc(toX(p.x), toY(p.y), p.size * S, 0, PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ---------- main loop ---------- */
+  var last = 0, acc = 0, FD = 1 / 180, clock = 0, gnd = 0, airAcc = 0, popT = 0, popTxt = '';
+  function frame(ts) {
+    var dt = Math.min(0.05, (ts - last) / 1000 || 0);
+    last = ts; clock += dt; acc += dt;
+    var inp = state === 'play'
+      ? { gas: btnIn.gas || keyIn.gas, brake: btnIn.brake || keyIn.brake }
+      : { gas: false, brake: false };
+    while (acc >= FD) {
+      gnd = step(FD, inp);
+      if (rider) stepRider(FD);
+      acc -= FD;
+      if (state === 'play' && isCrashed()) { doCrash(); inp = { gas: false, brake: false }; }
+    }
+    if (state === 'play') {
+      if (bike.x > maxX) maxX = bike.x;
+      for (var i = 0; i < coins.length; i++) {
+        var c = coins[i];
+        var pcx = bike.x + 0.55 * Math.sin(bike.a), pcy = bike.y - 0.55 * Math.cos(bike.a);
+        if (!c.got && Math.abs(c.x - pcx) < 1.5 && Math.abs(c.y - pcy) < 1.5) {
+          var dx = c.x - pcx, dy = c.y - pcy;
+          if (dx * dx + dy * dy < 1.8) { c.got = true; coinN++; sfxCoin(); burst(c.x, c.y, 8, '#ffc933', 3); }
+        }
+      }
+      if (coins.length > 120) coins = coins.filter(function (q) { return q.x > bike.x - 15; });
+      for (var pi = 0; pi < pads.length; pi++) {
+        var pd = pads[pi];
+        if (!pd.used && gnd > 0 && Math.abs(pd.x - bike.x) < 0.8) {
+          pd.used = true;
+          var sl = slope(bike.x), nn = Math.sqrt(1 + sl * sl);
+          bike.vx += 4.5 / nn; bike.vy += 4.5 * sl / nn;
+          tone(300, 0.25, 'sawtooth', 0.04, 900);
+          burst(bike.x, bike.y, 10, '#7ddc1f', 4);
+        }
+      }
+      if (pads.length > 40) pads = pads.filter(function (q) { return q.x > bike.x - 15; });
+    }
+    if (state === 'crashed') {
+      crashT += dt;
+      if (crashT > 0.9 && !panelShown && crashInfo) showCrash(crashInfo.dist, crashInfo.rec);
+    }
+
+    if (state === 'play') {
+      if (gnd === 0) airAcc += bike.w * dt;
+      else {
+        var fl = Math.floor(Math.abs(airAcc) / (2 * PI) + 0.15);
+        airAcc = 0;
+        if (fl > 0) { coinN += fl * 5; flipN += fl; popTxt = 'Salto ×' + fl + '   +' + (fl * 5); popT = 1.4; sfxCoin(); }
+      }
+    } else { airAcc = 0; }
+    if (state === 'play' && gnd > 0 && Math.abs(bike.vx) > 2.5 && Math.random() < 0.5) {
+      var dxr = bike.x - Math.cos(bike.a) * V.LB;
+      spawn(dxr, ground(dxr), -bike.vx * 0.15 + (Math.random() - 0.5), -0.6 - Math.random(), 0.45, 0.06 + Math.random() * 0.05, MAP.line);
+    }
+    updateParts(dt);
+    engineUpdate(state === 'play', inp.gas, bike.vx);
+    camX += (bike.x + bike.vx * 0.25 - camX) * Math.min(1, dt * 5);
+    camY += (bike.y - camY) * Math.min(1, dt * 2.5);
+
+    if (W && H) {
+      drawBackground();
+      drawGround();
+      drawPads();
+      drawCoins(clock);
+      drawPlayer();
+      if (rider) drawRider();
+      drawParts();
+      if (popT > 0) {
+        popT -= dt;
+        ctx.globalAlpha = Math.min(1, popT * 2);
+        ctx.fillStyle = '#ffc933';
+        ctx.font = '700 28px "Chakra Petch", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(popTxt, W / 2, H * 0.3 - (1.4 - popT) * 20);
+        ctx.globalAlpha = 1; ctx.textAlign = 'left';
+      }
+    }
+    updateHud();
+    requestAnimationFrame(frame);
+  }
+
+  resize();
+  showMenu();
+  requestAnimationFrame(frame);
+})();
+</script>
+
+<script>if('serviceWorker' in navigator){addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}</script>
+</body></html>
